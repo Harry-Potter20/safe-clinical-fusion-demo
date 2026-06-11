@@ -1,7 +1,7 @@
 # Multimodal Clinical Fusion with Safety Escalation
 
 A tiny, self-contained demonstration of **clinical decision support that is safe by
-construction** — for low-resource (community-health-worker) settings. It fuses
+construction** — for low-resource healthcare settings. It fuses
 per-modality signals, quantifies disagreement, escalates to a clinician on
 contraindications, refuses to over-recommend, hash-signs every output for audit, and
 **degrades gracefully when modalities are missing**.
