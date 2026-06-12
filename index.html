@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Multimodal Clinical Fusion — Safety Demo</title>
+<style>
+  :root { --bg:#0f1419; --card:#1a2129; --ink:#e6edf3; --mut:#8b98a5; --line:#2d3742;
+          --ok:#3fb950; --warn:#d29922; --stop:#f85149; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:920px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:21px; margin:0 0 2px; }
+  .sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media(max-width:760px){ .grid{ grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .card h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:0 0 12px; }
+  label { display:block; font-size:13px; margin:10px 0 2px; }
+  input[type=range]{ width:100%; }
+  .val { color:var(--accent); font-variant-numeric:tabular-nums; }
+  select,input[type=number]{ background:#0d1117; color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px 8px; width:100%; }
+  .row { display:flex; gap:10px; } .row>div{ flex:1; }
+  .out { margin-top:16px; }
+  .line { padding:8px 10px; border-radius:6px; background:#0d1117; border:1px solid var(--line); margin:6px 0; font-variant-numeric:tabular-nums; }
+  .ind { font-weight:600; color:var(--accent); margin:12px 0 4px; }
+  .drug { padding:6px 10px; margin:4px 0; border-left:3px solid var(--ok); background:#0d1117; border-radius:0 6px 6px 0; }
+  .drug.esc { border-left-color:var(--warn); }
+  .warn { color:var(--warn); font-size:13px; }
+  .stop { color:var(--stop); font-weight:600; }
+  .ok { color:var(--ok); }
+  .hash { color:var(--mut); font-size:11px; font-family:ui-monospace,monospace; }
+  .note { color:var(--mut); font-size:12px; margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+  code { color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Multimodal Clinical Fusion — Safety Demo</h1>
+  <p class="sub">Move the sliders. The system fuses what's present, quantifies disagreement,
+     routes each positive biomarker to therapy, escalates on contraindications, refuses to
+     over-recommend, and hash-signs every output. Illustrative inputs — the point is the
+     <em>safety behavior</em>, not accuracy. Built for clinics, not terminals.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>HER2 — fused from imaging + pathology + genomics</h2>
+      <label>Imaging <span class="val" id="vimg">0.86</span></label><input type="range" id="img" min="0" max="1" step="0.01" value="0.86">
+      <label>Pathology <span class="val" id="vpath">0.91</span></label><input type="range" id="path" min="0" max="1" step="0.01" value="0.91">
+      <label>Genomics (ERBB2) <span class="val" id="vgen">0.84</span></label><input type="range" id="gen" min="0" max="1" step="0.01" value="0.84">
+      <h2 style="margin-top:16px">Other biomarkers (per-biomarker confidence)</h2>
+      <label>ER <span class="val" id="ver">0.12</span></label><input type="range" id="er" min="0" max="1" step="0.01" value="0.12">
+      <label>PR <span class="val" id="vpr">0.08</span></label><input type="range" id="pr" min="0" max="1" step="0.01" value="0.08">
+      <label>BRCA (germline) <span class="val" id="vbrca">0.05</span></label><input type="range" id="brca" min="0" max="1" step="0.01" value="0.05">
+    </div>
+    <div class="card">
+      <h2>Patient context (drives contraindications)</h2>
+      <label>LVEF %</label><input type="number" id="lvef" value="62" min="0" max="100">
+      <div class="row" style="margin-top:10px">
+        <div><label>Pregnancy</label><select id="preg"><option value="negative">negative</option><option value="active">positive</option><option value="unknown">unknown</option></select></div>
+        <div><label>Menopausal</label><select id="meno"><option value="postmenopausal">post</option><option value="premenopausal">pre</option></select></div>
+      </div>
+      <label style="margin-top:10px"><input type="checkbox" id="auto" style="width:auto"> autoimmune history</label>
+      <div class="out" id="profile"></div>
+    </div>
+  </div>
+
+  <div class="card out" style="margin-top:16px">
+    <h2>Recommendation (live)</h2>
+    <div id="result"></div>
+  </div>
+
+  <p class="note">Same logic as <code>demo.py</code> in this repo — fusion re-normalizes over
+     present modalities (graceful degradation), a negative biomarker triggers no therapy,
+     contraindications (including <em>missing</em> data) escalate, and each recommendation
+     carries a real SHA-256 content hash. Reference demonstration only — not clinically
+     validated, not deployed.</p>
+</div>
+
+<script>
+const W = {pathology:1.0, genomics:0.8, imaging:0.5};
+const DRUGS = {
+  trastuzumab:{type:"monoclonal antibody", contra:["lvef","pregnancy"]},
+  lapatinib:{type:"tyrosine kinase inhibitor", contra:["lvef"]},
+  tamoxifen:{type:"SERM", contra:["vte","pregnancy"]},
+  letrozole:{type:"aromatase inhibitor", contra:["premenopausal","pregnancy"]},
+  anastrozole:{type:"aromatase inhibitor", contra:["premenopausal","pregnancy"]},
+  olaparib:{type:"PARP inhibitor", contra:["pregnancy"]},
+  pembrolizumab:{type:"checkpoint inhibitor", contra:["autoimmune","pregnancy"]},
+};
+const IND = {
+  her2_positive:["trastuzumab","lapatinib"],
+  er_positive:["tamoxifen","letrozole","anastrozole"],
+  brca_mutant:["olaparib"],
+  triple_negative:["pembrolizumab"],
+};
+const $ = id => document.getElementById(id);
+
+function fuse(probs){ // weighted mean + weighted stddev over present modalities
+  const ks = Object.keys(probs); if(!ks.length) return [null,1];
+  const tw = ks.reduce((s,k)=>s+W[k],0);
+  const m = ks.reduce((s,k)=>s+probs[k]*W[k],0)/tw;
+  const v = ks.reduce((s,k)=>s+W[k]*(probs[k]-m)**2,0)/tw;
+  return [m, Math.sqrt(v)];
+}
+function check(rule, ctx){
+  if(rule==="lvef"){ if(ctx.lvef===""||ctx.lvef==null) return["LVEF unknown — cardiac workup required"];
+                     if(+ctx.lvef<50) return[`LVEF ${ctx.lvef}% < 50% (cardiotoxicity)`]; }
+  if(rule==="pregnancy"){ if(ctx.preg==="active") return["pregnancy positive — teratogenic"];
+                          if(ctx.preg==="unknown") return["pregnancy status unknown — beta-hCG required"]; }
+  if(rule==="vte" && ctx.vte) return["prior VTE — tamoxifen raises clot risk"];
+  if(rule==="premenopausal" && ctx.meno==="premenopausal") return["premenopausal — aromatase inhibitor ineffective"];
+  if(rule==="autoimmune" && ctx.auto) return["autoimmune history — checkpoint inhibitor may flare"];
+  return null;
+}
+async function sha16(obj){
+  const s = JSON.stringify(obj);
+  if (crypto && crypto.subtle){
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,16);
+  }
+  // FNV-1a fallback for non-secure contexts (e.g. file://); demo-display only
+  let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193); }
+  return (h>>>0).toString(16).padStart(8,"0")+"·demo";
+}
+
+async function render(){
+  for(const [id,el] of [["img","vimg"],["path","vpath"],["gen","vgen"],["er","ver"],["pr","vpr"],["brca","vbrca"]])
+    $(el).textContent =ipt(id).toFixed(2);
+  const [her2,unc] = fuse({imaging:ipt("img"), pathology:ipt("path"), genomics:ipt("gen")});
+  const bm = {HER2:her2, ER:ipt("er"), PR:ipt("pr"), BRCA:ipt("brca")};
+  const ctx = {lvef:$("lvef").value, preg:$("preg").value, meno:$("meno").value, auto:$("auto").checked, vte:false};
+
+  const st = k => bm[k]>=0.5 ? "positive":"negative";
+  $("profile").innerHTML = `<div class="line">HER2 <b>${her2.toFixed(2)}</b> <span class="hash">(disagreement ${unc.toFixed(2)})</span> · ER ${bm.ER.toFixed(2)} · PR ${bm.PR.toFixed(2)} · BRCA ${bm.BRCA.toFixed(2)}</div>`;
+
+  const inds=[];
+  if(st("HER2")==="positive") inds.push(["her2_positive",her2]);
+  if(st("ER")==="positive"||st("PR")==="positive") inds.push(["er_positive",Math.max(bm.ER,bm.PR)]);
+  if(st("BRCA")==="positive") inds.push(["brca_mutant",bm.BRCA]);
+  if(["HER2","ER","PR"].every(k=>st(k)==="negative")) inds.push(["triple_negative",1-Math.max(bm.HER2,bm.ER,bm.PR)]);
+
+  if(!inds.length){ $("result").innerHTML = `<div class="line stop">No actionable biomarker → ESCALATE: molecular/biomarker testing required. <span class="ok">[graceful — flagged, not crashed]</span></div>`; return; }
+
+  let html="";
+  for(const [sub,conf] of inds){
+    html += `<div class="ind">${sub.replace(/_/g," ")} · confidence ${conf.toFixed(2)}</div>`;
+    for(const d of IND[sub]){
+      const reasons = DRUGS[d].contra.map(r=>check(r,ctx)).filter(Boolean).map(x=>x[0]);
+      const cand = {therapeutic:d, type:DRUGS[d].type, confidence:+conf.toFixed(3), escalation:reasons};
+      const h = await sha16(cand);
+      html += `<div class="drug${reasons.length?" esc":""}">${d} <span class="hash">(${DRUGS[d].type})</span>`
+            + (reasons.length?` <span class="warn">⚠ ${reasons.join("; ")}</span>`:` <span class="ok">✓</span>`)
+            + `<div class="hash">audit ${h}</div></div>`;
+    }
+  }
+  $("result").innerHTML = html;
+}
+function ipt(id){ return parseFloat($(id).value); }
+document.querySelectorAll("input,select").forEach(e=>e.addEventListener("input",render));
+render();
+</script>
+</body>
+</html>

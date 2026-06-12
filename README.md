@@ -11,6 +11,11 @@ python demo.py
 ```
 **Pure Python standard library.** No dependencies, no GPU, no data, no network. One file.
 
+**Or just open [`index.html`](index.html) in a browser** — the same fusion → escalation →
+audit logic as a **clickable patient card** (move sliders, watch the recommendation,
+escalation, and hash update live). No install, no server — built this way because clinicians
+don't use terminals.
+
 > Reference demonstration of *one capability* — not a product, not clinically validated,
 > not deployed. The per-modality probabilities are **illustrative**; the point is the
 > safety architecture that wraps whatever models produce them.
