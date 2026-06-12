@@ -1,5 +1,7 @@
 # Multimodal Clinical Fusion with Safety Escalation
 
+### ▶ **[Try it live →](https://harry-potter20.github.io/safe-clinical-fusion-demo/)** &nbsp; *(interactive, no install)*
+
 A tiny, self-contained demonstration of **clinical decision support that is safe by
 construction** — for low-resource healthcare settings. It fuses
 per-modality signals, quantifies disagreement, escalates to a clinician on
